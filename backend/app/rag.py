@@ -63,7 +63,6 @@ class AcademicAssistant:
             raise RuntimeError("Gemini returned an empty answer.")
         if answer.rstrip(".") == REFUSAL.rstrip("."):
             return self._external_answer(question)
-        source_chunks = _deduplicate_sources([chunk for chunk, _ in relevant])
         followups = self._followups(question, answer, context)
         return {
             "answer": answer,
@@ -75,8 +74,10 @@ class AcademicAssistant:
                     "section": chunk.section,
                     "page": chunk.page,
                     "excerpt": _excerpt(chunk.text, question),
+                    "chunk": chunk.text,
+                    "source_number": number,
                 }
-                for chunk in source_chunks
+                for number, (chunk, _) in enumerate(relevant, start=1)
             ],
             "follow_up_questions": followups,
         }
@@ -188,17 +189,6 @@ class AcademicAssistant:
         if last_error:
             raise last_error
         raise RuntimeError("No Gemini generation model is configured.")
-
-
-def _deduplicate_sources(chunks: list[DocumentChunk]) -> list[DocumentChunk]:
-    unique: list[DocumentChunk] = []
-    seen: set[tuple[int, str]] = set()
-    for chunk in chunks:
-        key = (chunk.page, chunk.section)
-        if key not in seen:
-            seen.add(key)
-            unique.append(chunk)
-    return unique
 
 
 def _web_sources(response: object) -> list[dict[str, str]]:
