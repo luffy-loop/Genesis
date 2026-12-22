@@ -191,7 +191,7 @@ function App() {
           <div className="hero-bottom">
             <span>BUILT FOR STUDENTS, GROUNDED IN POLICY</span>
             <span className="hero-bottom-line" />
-            <span>Explore 10 official KLH FAQs</span>
+            <span>Explore the KLH academic regulations</span>
           </div>
         </section>
 
@@ -217,7 +217,7 @@ function App() {
             <div className="chat-heading">
               <div className="chat-title-group">
                 <span className="assistant-avatar"><Sparkles size={18} /></span>
-                <div><h2>Ask Academia</h2><p><span className="live-dot" /> KLH PDF · First 10 FAQs only</p></div>
+                <div><h2>Ask Academia</h2><p><span className="live-dot" /> Search the full KLH PDF</p></div>
               </div>
               <div className="chat-heading-actions">
                 {activeChat?.messages.length > 0 && <button className="quiet-btn" onClick={clearChat}>Clear chat</button>}
@@ -229,7 +229,7 @@ function App() {
                 <div className="welcome-state">
                   <motion.div className="welcome-orb" initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}><Sparkles size={24} /></motion.div>
                   <h3>What would you like to know?</h3>
-                  <p>Choose one of the first ten questions on PDF page 27. Each answer links to its highlighted lines.</p>
+                  <p>Ask about any topic in the KLH document or start with a question below.</p>
                   <div className="suggestion-grid">
                     {suggestedQuestions.map((question, index) => (
                       <motion.button key={question} style={{ gridColumn: "auto", fontSize: 12 }} className="suggestion-card" onClick={() => sendQuestion(question)} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.06 * index }}>
@@ -248,9 +248,9 @@ function App() {
                           {message.role === "user" ? <div className="user-bubble">{message.content}</div> : (
                             <>
                               <div className="assistant-bubble">
-                                {message.pending ? <div className="typing-state"><span /><span /><span /><em>Finding the PDF answer…</em></div> : <p>{message.content}</p>}
+                                {message.pending ? <div className="typing-state"><span /><span /><span /><em>Searching the KLH PDF…</em></div> : <p style={{ whiteSpace: "pre-line" }}>{message.content}</p>}
                               </div>
-                              {!message.pending && message.answerNote && <div className={`answer-provenance ${message.answerType === "external_unverified" ? "unverified" : "external"}`}><ShieldCheck size={14} />{message.answerNote}</div>}
+                              {!message.pending && (message.answerNote || message.answerType === 'external_unverified') && <div className={`answer-provenance ${message.answerType === "external_unverified" ? "unverified" : "external"}`}><ShieldCheck size={14} />{message.answerType === 'external_unverified' || /quota/i.test(message.answerNote || '') ? 'Unverified · Outside the KLH PDF' : message.answerNote}</div>}
                               {!message.pending && message.sources?.length > 0 && <div className="sources-label"><ShieldCheck size={13} /> {message.answerType === "external" ? "EXTERNAL SOURCES" : "KLH DOCUMENT SOURCES"}</div>}
                               {!message.pending && message.sources?.map((item, index) => <SourceCard key={`${item.url || item.page}-${index}`} expanded={message.sourceReply} source={item} onOpen={() => setSource(item)} />)}
                               {!message.pending && <div className="answer-tools">
@@ -273,12 +273,12 @@ function App() {
             <div className="composer-wrap">
               {error && <div className="inline-error"><span>{error}</span><button aria-label="Dismiss error" onClick={() => setError("")}><X size={14} /></button></div>}
               {activeChat?.messages.length > 0 && <select aria-label="Choose another FAQ" disabled={loading} value="" onChange={e => sendQuestion(e.target.value)} style={{ maxWidth: "90%", margin: "4px 5%", padding: 8, background: "var(--panel-solid)", color: "var(--text)", border: "1px solid var(--line)", borderRadius: 8 }}>
-                <option value="" disabled>Choose another PDF question</option>
+                <option value="" disabled>Suggested questions</option>
                 {suggestedQuestions.map((q, i) => <option key={q} value={q}>{i+1}. {q}</option>)}
               </select>}
               <form className="composer" onSubmit={(event) => { event.preventDefault(); sendQuestion(); }}>
-                <textarea ref={inputRef} value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); sendQuestion(); } }} placeholder="Type one of the ten PDF questions…" rows={1} maxLength={1200} />
-                <div className="composer-bottom"><span>PDF answers only · Select View answer lines to verify</span><button className="send-btn" type="submit" disabled={!draft.trim() || loading} aria-label="Send question">{loading ? <span className="send-spinner" /> : <ArrowUp size={18} />}</button></div>
+                <textarea ref={inputRef} value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); sendQuestion(); } }} placeholder="Ask about attendance, courses, grades…" rows={1} maxLength={1200} />
+                <div className="composer-bottom"><span>KLH PDF · View highlighted lines to verify</span><button className="send-btn" type="submit" disabled={!draft.trim() || loading} aria-label="Send question">{loading ? <span className="send-spinner" /> : <ArrowUp size={18} />}</button></div>
               </form>
               <p className="disclaimer"><ShieldCheck size={12} /> AI can make mistakes. Always verify important decisions with the university.</p>
             </div>
@@ -289,7 +289,7 @@ function App() {
           <div className="section-kicker"><span /> SIMPLE BY DESIGN</div>
           <div className="section-heading"><h2>From question to <em>confidence.</em></h2><p>Academic policies can be hard to navigate. We make the answers easier to find — and easier to trust.</p></div>
           <div className="steps-grid">
-            <StepCard number="01" icon={<MessageCircle size={19} />} title="Choose a question" text="Choose or type one of the ten KLH questions." />
+            <StepCard number="01" icon={<MessageCircle size={19} />} title="Ask a question" text="Type a question or select a suggested FAQ." />
             <StepCard number="02" icon={<Search size={19} />} title="We find the rule" text="Your question is matched to relevant passages in the official KLH regulations." />
             <StepCard number="03" icon={<BookOpen size={19} />} title="Get a grounded answer" text="Receive a clear explanation with source excerpts and page references you can inspect." />
           </div>
@@ -297,7 +297,7 @@ function App() {
             <Feature icon={<Zap size={17} />} title="Fast clarity" text="Skip the document hunt" />
             <Feature icon={<ShieldCheck size={17} />} title="Policy-grounded" text="Answers tied to official text" />
             <Feature icon={<FileText size={17} />} title="Visible citations" text="See the page behind the answer" />
-            <Feature icon={<Sparkles size={17} />} title="10 questions" text="From the official FAQ" />
+            <Feature icon={<Sparkles size={17} />} title="PDF search" text="Original passages and FAQs" />
           </div>
         </section>
       </main>
