@@ -207,33 +207,148 @@ GUIDE = [
 
 @lru_cache(maxsize=1)
 def guide_evidence():
-    result = {}
-    with fitz.open(settings.regulations_pdf) as doc:
-        for _, _, keys in GUIDE:
-            for key in keys:
-                page_no, block = key.split(".")
-                page = doc[int(page_no)-1]
-                if key == "15.A":
-                    # This table is a raster image. Transcribe the row and use PDF coordinates.
-                    lines = ["Very Good | A | 8 | 70 - 79"]
-                    boxes = [(52, 236, 510, 257)]
-                    heading = (51, 163, 510, 194)
-                else:
-                    blocks = page.get_text("dict", flags=0)["blocks"]
-                    lines, boxes = [], []
-                    for b in ([5, 6] if key == "21.5" else [int(block)]):
-                        for line in blocks[b]["lines"]:
-                            text = "".join(s["text"] for s in line["spans"]).strip()
-                            if text and text != "•":
-                                lines.append(text)
-                                boxes.append(line["bbox"])
-                    heading = boxes[0]
-                    if key == "12.29":
-                        heading = (51, 666, 544, 733)
-                        boxes = [(52, 733, 543, 756)]
-                        lines = [" | ".join(lines)]
-                result[key] = dict(page=int(page_no), lines=lines, boxes=boxes, heading=heading)
-    return result
+    # PDF line rectangles in points, extracted from KLH_Document.pdf (Git blob 2f0c5f61).
+    # Block numbering varies across PyMuPDF releases. Keep the verified page coordinates.
+    return {
+        "11.14": {
+            "page": 11,
+            "lines": ["Minimum Attendance: 85% attendance is required for course promotion and appearing for the semester-end exam."],
+            "boxes": [[81,413.34,534.54,423.09]],
+            "heading": [81,413.34,534.54,423.09],
+        },
+        "11.15": {
+            "page": 11,
+            "lines": ["Condonation: Up to 10% condonation by Principal, College of Engineering, is possible for medical emergencies with","proper documentation submitted within a week. Students will be levied a condonation fee to appear for the semester-","end exam."],
+            "boxes": [[81,427.14,546.44,436.89],[81,440.94,544,450.69],[81,454.74,121.07,464.49]],
+            "heading": [81,427.14,546.44,436.89],
+        },
+        "11.20": {
+            "page": 11,
+            "lines": ["Mark Distribution: Marks are awarded based on attendance ranges: 85-88% = 1 mark, 89-91% = 2 marks, and so on.","Below 85% results in zero marks, even with condonation."],
+            "boxes": [[81,556.74,546.44,566.49],[81,570.54,306.3,580.29]],
+            "heading": [81,556.74,546.44,566.49],
+        },
+        "6.16": {
+            "page": 6,
+            "lines": ["Attendance & Promotion: The same policies apply as in regular semesters, except that attendance condonation is","not available in the summer."],
+            "boxes": [[81,382.36,546.5,392.36],[81,396.15,194.6,406.15]],
+            "heading": [81,382.36,546.5,392.36],
+        },
+        "12.29": {
+            "page": 12,
+            "lines": ["College of Engineering | 60 | 40 | 40 | 40"],
+            "boxes": [[52,733,543,756]],
+            "heading": [51,666,544,733],
+        },
+        "13.21": {
+            "page": 13,
+            "lines": ["To pass in a course, student must meet or exceed the minimum passing marks specified for each end semester","summative assessment component mentioned in the course handout."],
+            "boxes": [[81,582.55,546.53,592.55],[81,596.35,354.31,606.35]],
+            "heading": [81,582.55,546.53,592.55],
+        },
+        "15.A": {
+            "page": 15,
+            "lines": ["Very Good | A | 8 | 70 - 79"],
+            "boxes": [[52,236,510,257]],
+            "heading": [51,163,510,194],
+        },
+        "15.3": {
+            "page": 15,
+            "lines": ["At the end of all evaluation components based on the performance of the student, each student is awarded based on","absolute/relative grading system. Relative grading is only applicable to a section of a course in which the number of","registered students is greater than or equal to 25. Choice of grading system is decided by the Course Coordinator with due","approval of Dean Academics and is specified in the course handout."],
+            "boxes": [[51,67.76,546.45,77.76],[51,81.56,546.58,91.56],[51,95.36,546.5,105.36],[51,109.16,322.88,119.16]],
+            "heading": [51,67.76,546.45,77.76],
+        },
+        "10.16": {
+            "page": 10,
+            "lines": ["First class with Distinction: CGPA greater than or equal to 7.75, provided the student has cleared all the courses","in first attempt and must have fulfilled all the program requirements in program specified minimum years duration."],
+            "boxes": [[81,443.15,546.5,453.15],[81,456.95,541.78,466.95]],
+            "heading": [81,443.15,546.5,453.15],
+        },
+        "17.8": {
+            "page": 17,
+            "lines": ["A student is not eligible for the award of a degree with first class with Distinction, if they opt for the","Supplementary option."],
+            "boxes": [[81,264.56,546.44,274.56],[81,278.36,172.11,288.36]],
+            "heading": [81,264.56,546.44,274.56],
+        },
+        "16.21": {
+            "page": 16,
+            "lines": ["A student may reappear for the semester-end examination for betterment, only in the theory part of a course to","improve their grade, provided that the student has passed the course, his/her CGPA is less than or equal to 6.75 and","the grade in the respective course is equal to or lower than a 'C'. In case of reappearing for a course, the best of the","two grades will be considered."],
+            "boxes": [[81,469.75,546.57,479.75],[81,483.55,546.5,493.55],[81,497.35,546.5,507.35],[81,511.15,202.92,521.15]],
+            "heading": [81,469.75,546.57,479.75],
+        },
+        "16.25": {
+            "page": 16,
+            "lines": ["A student cannot reappear for the semester-end examination in courses with an L-T-P-S structure such as 0-0-X-X,","0-0-X-0, 0-0-0-X, Social Internship, Technical Internship, Seminar, Term Paper, Project, Capstone Project,","Practice School, Industrial Internship."],
+            "boxes": [[81,591.35,546.5,601.35],[81,605.15,546.47,615.15],[81,618.95,232.37,628.95]],
+            "heading": [81,591.35,546.5,601.35],
+        },
+        "16.27": {
+            "page": 16,
+            "lines": ["A student is not eligible for the award of a Degree with Honors if they opt for the betterment option."],
+            "boxes": [[81,644.75,482.05,654.75]],
+            "heading": [81,644.75,482.05,654.75],
+        },
+        "5.10": {
+            "page": 5,
+            "lines": ["The maximum credit load per semester is 30."],
+            "boxes": [[111,267.96,291.53,277.96]],
+            "heading": [111,267.96,291.53,277.96],
+        },
+        "6.14": {
+            "page": 6,
+            "lines": ["Credit Limit: The maximum credit load for the summer term is 12."],
+            "boxes": [[81,328.76,353.19,338.76]],
+            "heading": [81,328.76,353.19,338.76],
+        },
+        "5.21": {
+            "page": 5,
+            "lines": ["Acceleration & Overloading: Students can accelerate their progress by taking courses from the next semester in","advance, or overload by taking more credits than the standard limit. Prior permission from the Dean of Academics","is required for either of these."],
+            "boxes": [[81,644.35,546.5,654.35],[81,658.15,546.5,668.15],[81,671.95,199.3,681.95]],
+            "heading": [81,644.35,546.5,654.35],
+        },
+        "4.10": {
+            "page": 4,
+            "lines": ["Minor: Minor degree can be awarded if student fulfills all the program requirements of their discipline and are","successful in completing a specified set of courses from another discipline through which they earn an additional 20","credits are eligible to get minor degree in that discipline."],
+            "boxes": [[81,357.39,546.49,367.14],[81,370.23,546.44,379.98],[81,383.07,301.43,392.82]],
+            "heading": [81,357.39,546.49,367.14],
+        },
+        "4.12": {
+            "page": 4,
+            "lines": ["Double Major: Double Major degree can be awarded if student earns 40 additional credits from the selected second","major stream in addition to fulfilling the requirements of their first major."],
+            "boxes": [[81,405.66,546.44,415.41],[81,418.5,368.06,428.25]],
+            "heading": [81,405.66,546.44,415.41],
+        },
+        "20.26": {
+            "page": 20,
+            "lines": ["Clause 3: Copying from any unauthorized material (e.g., paper, books, programmable calculators, palm computers) during","the exam."],
+            "boxes": [[51,761.95,546.5,771.95],[51,775.75,89.88,785.75]],
+            "heading": [51,761.95,546.5,771.95],
+        },
+        "21.2": {
+            "page": 21,
+            "lines": ["Penalty: Expulsion from the examination hall, cancellation of the exam performance in that subject, and a fine of Rs.","1000."],
+            "boxes": [[51,47.76,546.48,57.76],[51,61.56,73.5,71.56]],
+            "heading": [51,47.76,546.48,57.76],
+        },
+        "21.5": {
+            "page": 21,
+            "lines": ["Clause 6: Impersonation during the examination.","Penalty: Both the impersonator and the original candidate will be expelled from the exam hall. The original candidate's","performance will be cancelled in all subjects, including practical and project work, and they will be barred from exams for","two consecutive semesters. Continuation in the course is subject to academic regulations. The impersonator (if an outsider)","will be handed over to the police."],
+            "boxes": [[51,237.36,248.76,247.36],[51,260.36,546.5,270.36],[51,274.16,546.5,284.16],[51,287.96,546.5,297.96],[51,301.76,184.59,311.76]],
+            "heading": [51,237.36,248.76,247.36],
+        },
+        "9.27": {
+            "page": 9,
+            "lines": ["A student admitted to a particular Branch of the B.Tech. Program will normally continue studying in that branch until the","completion of the program. However, in special cases the KLEF may permit a student to change from one branch to","another after the second semester, provided s/he has fulfilled admission requirement for the branch into which the change","is requested."],
+            "boxes": [[51,697.95,546.5,707.95],[51,711.75,546.46,721.75],[51,725.55,546.5,735.55],[51,739.35,100.99,749.35]],
+            "heading": [51,697.95,546.5,707.95],
+        },
+        "10.2": {
+            "page": 10,
+            "lines": ["(a) Top 1% (based on CGPA until 2ndsemester) students will be permitted to change to any branch of their choice","within the program discipline.","(b) Apart from students mentioned in above clause, those who have successfully completed all the first and second","semester courses and with CGPA greater than or equal to 8 are also eligible to apply, but the change of Branch in","such case is purely at the discretion of the KLEF.","(c) All changes of Branch will be effective from third semester. Change of branch shall not be permitted thereafter.","(d) Change of branch once made will be final and binding on the student. No student will be permitted, under any","circumstances, to refuse the change of branch offered.","(e) Students in clause (a) and (b) may be permitted subject to the availability of seats in the desired branch."],
+            "boxes": [[81,47.76,546.5,57.76],[81,61.56,201.55,71.56],[81,75.36,542.31,85.36],[81,89.16,536.75,99.16],[81,101.46,281.19,113.46],[81,115.26,544.44,127.26],[81,130.56,537.88,140.56],[81,142.86,300.31,154.86],[81,156.66,511.7,168.66]],
+            "heading": [81,47.76,546.5,57.76],
+        },
+    }
 
 
 def guided_answer(text):
