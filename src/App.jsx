@@ -43,7 +43,8 @@ function App() {
   const activeChat = chats.find((chat) => chat.id === activeId);
 
   useEffect(() => {
-    localStorage.setItem("academia-chats", JSON.stringify(chats));
+    try { localStorage.setItem("academia-chats", JSON.stringify(chats)); }
+    catch { setToast("Storage full. New messages are only available in this tab."); }
   }, [chats]);
   useEffect(() => {
     localStorage.setItem("academia-theme", theme);
@@ -56,6 +57,11 @@ function App() {
     getHealth().then(setHealth).catch(() => setHealth({ status: "offline" }));
   }, []);
   useEffect(() => {
+    const last = activeChat?.messages.at(-1);
+    if (last?.sourceReply) {
+      document.getElementById(`sources-${last.id}`)?.scrollIntoView({ block: "start" });
+      return;
+    }
     messagesEnd.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [activeChat?.messages, loading]);
   useEffect(() => {
@@ -104,11 +110,12 @@ function App() {
     setError("");
     setLoading(true);
     try {
-      const result = await askAssistant(question);
+      const result = asksForSources(question) ? previousSources(currentChat.messages) : await askAssistant(question);
       updateMessages(currentChat.id, (messages) => messages.map((message) => message.id === assistantId
         ? {
             ...message,
             content: result.answer,
+            sourceReply: !!result.sourceReply,
             answerType: result.answer_type || "document",
             answerNote: result.answer_note || "",
             sources: result.sources || [],
@@ -240,7 +247,7 @@ function App() {
                 <div className="messages-list">
                   <AnimatePresence initial={false}>
                     {activeChat.messages.map((message) => (
-                      <motion.article key={message.id} className={`message-row ${message.role}`} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22 }}>
+                      <motion.article id={message.sourceReply ? `sources-${message.id}` : undefined} key={message.id} className={`message-row ${message.role}`} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22 }}>
                         {message.role === "assistant" && <span className="message-avatar"><Sparkles size={15} /></span>}
                         <div className="message-content">
                           {message.role === "user" ? <div className="user-bubble">{message.content}</div> : (
@@ -250,7 +257,7 @@ function App() {
                               </div>
                               {!message.pending && message.answerNote && <div className={`answer-provenance ${message.answerType === "external_unverified" ? "unverified" : "external"}`}><ShieldCheck size={14} />{message.answerNote}</div>}
                               {!message.pending && message.sources?.length > 0 && <div className="sources-label"><ShieldCheck size={13} /> {message.answerType === "external" ? "EXTERNAL SOURCES" : "KLH DOCUMENT SOURCES"}</div>}
-                              {!message.pending && message.sources?.map((item, index) => <SourceCard key={`${item.url || item.page}-${index}`} source={item} onOpen={() => setSource(item)} />)}
+                              {!message.pending && message.sources?.map((item, index) => <SourceCard key={`${item.url || item.page}-${index}`} expanded={message.sourceReply} source={item} onOpen={() => setSource(item)} />)}
                               {!message.pending && <div className="answer-tools">
                                 <button onClick={() => copyAnswer(message.content)}><Copy size={13} /> Copy</button>
                                 <span className="feedback-label">Helpful?</span>
@@ -320,13 +327,38 @@ function HeroVisual() {
   </motion.div>;
 }
 
-function SourceCard({ source, onOpen }) {
+function asksForSources(text) {
+  const q = text.toLowerCase().replace(/[?!.]+$/, "").replace(/\s+/g, " ").trim()
+    .replace(/^(?:please |can you |could you )+/, "");
+  return /^(?:(?:show|give|display|provide|list|share|open)(?: me)? )?(?:all )?(?:the |your |its )?(?:original |full |retrieved |pdf |citation |source )*(?:sources?|citations?|chunks?|passages?|references?|evidence)(?: for (?:this|that|it|the (?:previous )?answer))?$/.test(q)
+    || /^(?:from )?where (?:(?:it|this|that|this answer) (?:is|was) (?:retrieved|taken|found)|did you (?:get|retrieve|find)|(?:is|was) (?:it|this|that|this answer|the answer) (?:retrieved|taken|found)|(?:is|was) (?:it|this|that))(?: (?:it|this|that|this answer|the answer|this information))?(?: from)?$/.test(q)
+    || /^(?:what(?:'s| is) (?:the |your )?source|which page|what page is (?:it|this|that) on)$/.test(q);
+}
+
+function previousSources(messages) {
+  const previous = [...messages].reverse().find(m => m.role === "assistant" && !m.pending && !m.sourceReply);
+  const sources = previous?.sources || [];
+  const answer = !previous ? "Ask a question first, then I can show its sources."
+    : !sources.length ? "The previous answer has no saved sources."
+    : sources[0].type === "web" ? "These are the external links from the previous answer."
+    : sources[0].chunk ? "These are the PDF passages retrieved for the previous answer, in retrieval order."
+    : "This older answer only saved excerpts. Ask the original question again to see full passages.";
+  return { answer, sources, answer_type: previous?.answerType, sourceReply: true };
+}
+
+function SourceCard({ source, onOpen, expanded }) {
   const isExternal = source.type === "web";
   return <div className={`source-card ${isExternal ? "external-source-card" : ""}`}>
     <div className="source-card-icon">{isExternal ? <ExternalLink size={16} /> : <FileText size={17} />}</div>
     <div className="source-card-copy">
       <div><b>{isExternal ? source.title : source.section}</b><span>{isExternal ? source.domain : `PAGE ${source.page}`}</span></div>
-      <p>{source.excerpt || "Web source used to research this answer."}</p>
+      {source.chunk ? <details open={expanded || undefined} style={{ margin: "8px 0" }}>
+        <summary style={{ cursor: "pointer", color: "var(--accent-light)", fontSize: 13, lineHeight: 1.6 }}>
+          Chunk {source.source_number} · Full retrieved text
+        </summary>
+        <blockquote style={{ margin: "8px 0", paddingLeft: 12, borderLeft: "2px solid var(--accent-light)", whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontSize: 14, lineHeight: 1.65 }}>{source.chunk}</blockquote>
+      </details> : null}
+      {!expanded || !source.chunk ? <p>{source.excerpt || "Web source used to research this answer."}</p> : null}
       <small>{isExternal ? "External reference · not KLH policy" : source.document}</small>
     </div>
     {isExternal
