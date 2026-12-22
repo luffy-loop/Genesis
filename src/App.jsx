@@ -7,13 +7,7 @@ import {
 } from "lucide-react";
 import { askAssistant, getHealth, getSourceUrl } from "./services/api";
 
-const suggestedQuestions = [
-  "What is the minimum attendance requirement?",
-  "Can I write exams with 78% attendance?",
-  "What is the maximum credit limit?",
-  "How does relative grading work?",
-  "Can I change my branch?",
-];
+
 
 const newConversation = () => ({
   id: crypto.randomUUID(),
@@ -31,6 +25,7 @@ function App() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [health, setHealth] = useState(null);
+  const suggestedQuestions = health?.questions || [];
   const [theme, setTheme] = useState(() => localStorage.getItem("academia-theme") || "dark");
   const [feedback, setFeedback] = useState(() => {
     try { return JSON.parse(localStorage.getItem("academia-feedback") || "{}"); } catch { return {}; }
@@ -167,7 +162,7 @@ function App() {
           <a href="#home">Home</a><a href="#ask">Ask AI</a><a href="#how-it-works">How it works</a><a href="#about">About</a>
         </nav>
         <div className="topbar-actions">
-          <span className={`service-status ${health?.status === "ready" ? "online" : ""}`}><i />{health?.status === "ready" ? "AI online" : "Service setup"}</span>
+          <span className={`service-status ${health?.status === "ready" ? "online" : ""}`}><i />{health?.status === "ready" ? "PDF online" : "Service setup"}</span>
           <button className="icon-btn" aria-label="Toggle color theme" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>{theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}</button>
           <a href="#ask" className="topbar-cta" onClick={() => inputRef.current?.focus()}>Open assistant <ArrowRight size={15} /></a>
         </div>
@@ -196,7 +191,7 @@ function App() {
           <div className="hero-bottom">
             <span>BUILT FOR STUDENTS, GROUNDED IN POLICY</span>
             <span className="hero-bottom-line" />
-            <span>Ask about attendance, exams, credits &amp; more</span>
+            <span>Explore 10 official KLH FAQs</span>
           </div>
         </section>
 
@@ -214,7 +209,7 @@ function App() {
             </div>
             <div className="sidebar-footer">
               <div className="sidebar-doc"><div className="doc-icon"><FileText size={17} /></div><div><b>KLH Regulations</b><span>Official source document</span></div><ShieldCheck size={15} className="doc-verified" /></div>
-              {health?.status === "setup_required" && <p className="setup-notice">Add a Gemini API key to the backend .env to enable answers.</p>}
+              {health?.status === "setup_required" && <p className="setup-notice">The PDF is temporarily unavailable.</p>}
             </div>
           </aside>
 
@@ -222,7 +217,7 @@ function App() {
             <div className="chat-heading">
               <div className="chat-title-group">
                 <span className="assistant-avatar"><Sparkles size={18} /></span>
-                <div><h2>Ask Academia</h2><p><span className="live-dot" /> KLH document first · external research if needed</p></div>
+                <div><h2>Ask Academia</h2><p><span className="live-dot" /> KLH PDF · First 10 FAQs only</p></div>
               </div>
               <div className="chat-heading-actions">
                 {activeChat?.messages.length > 0 && <button className="quiet-btn" onClick={clearChat}>Clear chat</button>}
@@ -234,11 +229,11 @@ function App() {
                 <div className="welcome-state">
                   <motion.div className="welcome-orb" initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}><Sparkles size={24} /></motion.div>
                   <h3>What would you like to know?</h3>
-                  <p>Ask a question about KLH academic rules. I’ll find the relevant policy and show you exactly where it appears.</p>
+                  <p>Choose one of the first ten questions on PDF page 27. Each answer links to its highlighted lines.</p>
                   <div className="suggestion-grid">
                     {suggestedQuestions.map((question, index) => (
-                      <motion.button key={question} className="suggestion-card" onClick={() => sendQuestion(question)} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.06 * index }}>
-                        <span>{question}</span><ArrowUp size={15} />
+                      <motion.button key={question} style={{ gridColumn: "auto", fontSize: 12 }} className="suggestion-card" onClick={() => sendQuestion(question)} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.06 * index }}>
+                        <span>{index + 1}. {question}</span><ArrowUp size={15} />
                       </motion.button>
                     ))}
                   </div>
@@ -253,7 +248,7 @@ function App() {
                           {message.role === "user" ? <div className="user-bubble">{message.content}</div> : (
                             <>
                               <div className="assistant-bubble">
-                                {message.pending ? <div className="typing-state"><span /><span /><span /><em>Checking policy and research sources…</em></div> : <p>{message.content}</p>}
+                                {message.pending ? <div className="typing-state"><span /><span /><span /><em>Finding the PDF answer…</em></div> : <p>{message.content}</p>}
                               </div>
                               {!message.pending && message.answerNote && <div className={`answer-provenance ${message.answerType === "external_unverified" ? "unverified" : "external"}`}><ShieldCheck size={14} />{message.answerNote}</div>}
                               {!message.pending && message.sources?.length > 0 && <div className="sources-label"><ShieldCheck size={13} /> {message.answerType === "external" ? "EXTERNAL SOURCES" : "KLH DOCUMENT SOURCES"}</div>}
@@ -277,9 +272,13 @@ function App() {
             </div>
             <div className="composer-wrap">
               {error && <div className="inline-error"><span>{error}</span><button aria-label="Dismiss error" onClick={() => setError("")}><X size={14} /></button></div>}
+              {activeChat?.messages.length > 0 && <select aria-label="Choose another FAQ" disabled={loading} value="" onChange={e => sendQuestion(e.target.value)} style={{ maxWidth: "90%", margin: "4px 5%", padding: 8, background: "var(--panel-solid)", color: "var(--text)", border: "1px solid var(--line)", borderRadius: 8 }}>
+                <option value="" disabled>Choose another PDF question</option>
+                {suggestedQuestions.map((q, i) => <option key={q} value={q}>{i+1}. {q}</option>)}
+              </select>}
               <form className="composer" onSubmit={(event) => { event.preventDefault(); sendQuestion(); }}>
-                <textarea ref={inputRef} value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); sendQuestion(); } }} placeholder="Ask about attendance, grading, credits…" rows={1} maxLength={1200} />
-                <div className="composer-bottom"><span>KLH regulations first; outside sources are clearly labeled</span><button className="send-btn" type="submit" disabled={!draft.trim() || loading} aria-label="Send question">{loading ? <span className="send-spinner" /> : <ArrowUp size={18} />}</button></div>
+                <textarea ref={inputRef} value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); sendQuestion(); } }} placeholder="Type one of the ten PDF questions…" rows={1} maxLength={1200} />
+                <div className="composer-bottom"><span>PDF answers only · Select View answer lines to verify</span><button className="send-btn" type="submit" disabled={!draft.trim() || loading} aria-label="Send question">{loading ? <span className="send-spinner" /> : <ArrowUp size={18} />}</button></div>
               </form>
               <p className="disclaimer"><ShieldCheck size={12} /> AI can make mistakes. Always verify important decisions with the university.</p>
             </div>
@@ -290,7 +289,7 @@ function App() {
           <div className="section-kicker"><span /> SIMPLE BY DESIGN</div>
           <div className="section-heading"><h2>From question to <em>confidence.</em></h2><p>Academic policies can be hard to navigate. We make the answers easier to find — and easier to trust.</p></div>
           <div className="steps-grid">
-            <StepCard number="01" icon={<MessageCircle size={19} />} title="Ask naturally" text="Type the question on your mind. No policy jargon or perfect phrasing required." />
+            <StepCard number="01" icon={<MessageCircle size={19} />} title="Choose a question" text="Choose or type one of the ten KLH questions." />
             <StepCard number="02" icon={<Search size={19} />} title="We find the rule" text="Your question is matched to relevant passages in the official KLH regulations." />
             <StepCard number="03" icon={<BookOpen size={19} />} title="Get a grounded answer" text="Receive a clear explanation with source excerpts and page references you can inspect." />
           </div>
@@ -298,7 +297,7 @@ function App() {
             <Feature icon={<Zap size={17} />} title="Fast clarity" text="Skip the document hunt" />
             <Feature icon={<ShieldCheck size={17} />} title="Policy-grounded" text="Answers tied to official text" />
             <Feature icon={<FileText size={17} />} title="Visible citations" text="See the page behind the answer" />
-            <Feature icon={<Sparkles size={17} />} title="Natural questions" text="Ask in your own words" />
+            <Feature icon={<Sparkles size={17} />} title="10 questions" text="From the official FAQ" />
           </div>
         </section>
       </main>
@@ -308,7 +307,11 @@ function App() {
         {source && <motion.div className="modal-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setSource(null)}>
           <motion.div className="source-modal" initial={{ opacity: 0, y: 18, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 14 }} onClick={(event) => event.stopPropagation()}>
             <div className="modal-heading"><div><span className="doc-icon"><FileText size={17} /></span><div><b>{source.document}</b><span>{source.section} · Page {source.page}</span></div></div><button className="icon-btn" aria-label="Close source viewer" onClick={() => setSource(null)}><X size={18} /></button></div>
-            <iframe title={`Source document page ${source.page}`} src={getSourceUrl(source.page)} />
+            {source.faq_id && <div style={{ padding: 16, overflow: "auto", flexShrink: 0, maxHeight: "46%" }}>
+              <img src={`${import.meta.env.VITE_API_BASE_URL || ""}/api/evidence/${source.faq_id}.png`} alt={source.chunk} style={{ display: "block", width: "100%", background: "white" }} />
+              <a style={{ display: "inline-block", marginTop: 10, color: "var(--accent-light)" }} href={getSourceUrl(source.page)} target="_blank" rel="noreferrer">Open full PDF · Page {source.page} ↗</a>
+            </div>}
+            <iframe style={{ minHeight: 0 }} title={`Source document page ${source.page}`} src={getSourceUrl(source.page)} />
           </motion.div>
         </motion.div>}
       </AnimatePresence>
@@ -363,7 +366,7 @@ function SourceCard({ source, onOpen, expanded }) {
     </div>
     {isExternal
       ? <a href={source.url} target="_blank" rel="noreferrer" className="view-source">Open source <ExternalLink size={13} /></a>
-      : <button onClick={onOpen} className="view-source">View source <ArrowRight size={13} /></button>}
+      : <button onClick={onOpen} className="view-source">{source.faq_id ? "View answer lines" : "View source"} <ArrowRight size={13} /></button>}
   </div>;
 }
 
