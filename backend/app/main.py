@@ -170,16 +170,105 @@ class AskRequest(BaseModel):
         return question
 
 
+# Each answer references its supporting PDF blocks in display order.
+GUIDE = [
+    ("What is the minimum attendance needed for course promotion and to write the semester-end exam?",
+     "85% attendance is required for both course promotion and the semester-end exam. [1]",
+     ["11.14"]),
+    ("I have 78% attendance because of a medical emergency. Can I write the semester-end exam, what must I do, and will I get attendance marks?",
+     "Possibly, with approval. At 78%, you are 7 percentage points below 85%. [1] Submit medical documentation within one week and request condonation from the Principal, College of Engineering. The Principal may allow up to 10 percentage points. You must pay the condonation fee to sit the exam. [2] You receive zero attendance marks below 85%, even with approval. [3] Summer term has no condonation. [4]",
+     ["11.14", "11.15", "11.20", "6.16"]),
+    ("In the College of Engineering, how are marks split between Semester-In and Semester-End evaluation, and what is needed to pass?",
+     "Semester-In carries 60% and Semester-End carries 40%. You need at least 40% overall and 40% in the Semester-End exam. [1] You must also meet the minimum for each end-semester summative component in the course handout. [2]",
+     ["12.29", "13.21"]),
+    ("Under absolute grading, what letter grade and grade point does 72% get? When can relative grading be used?",
+     "72% earns A (Very Good), worth 8 grade points in the 70–79% band. [1] Relative grading is allowed only when at least 25 students register in that course section. The Course Coordinator chooses the system with approval from the Dean of Academics and specifies it in the course handout. [2]",
+     ["15.A", "15.3"]),
+    ("What are the conditions for First Class with Distinction, and does taking a supplementary exam affect it?",
+     "You need a CGPA of at least 7.75, must clear every course on the first attempt and must complete all requirements within the programme’s specified minimum duration. [1] Yes. Opting for a supplementary exam makes you ineligible for First Class with Distinction. [2]",
+     ["10.16", "17.8"]),
+    ("Who is eligible for a betterment exam, and how does it affect an Honors degree?",
+     "You must have passed the course, have a CGPA of 6.75 or below and a course grade of C or lower. Only the theory part of the semester-end exam can be repeated. The better grade counts. [1] Certain courses, including internships, seminars and projects, are excluded. [2] Choosing betterment makes you ineligible for an Honors degree. [3]",
+     ["16.21", "16.25", "16.27"]),
+    ("What is the maximum number of credits I can register for in a regular semester and in the summer term?",
+     "Regular semester: 30 credits. [1] Summer term: 12 credits. [2] Acceleration or overloading requires prior permission from the Dean of Academics. [3]",
+     ["5.10", "6.14", "5.21"]),
+    ("What is the difference between a Minor degree and a Double Major in additional credits required?",
+     "A Minor requires 20 additional credits in another discipline. [1] A Double Major requires 40 additional credits in the second major, which is 20 more than a Minor. Both require you to complete your original programme requirements. [2]",
+     ["4.10", "4.12"]),
+    ("What are the penalties for copying from unauthorised material and for impersonation in an examination?",
+     "Copying from unauthorised material leads to expulsion from the exam hall, cancellation of that subject’s exam performance and a ₹1,000 fine. [1][2]\n\nFor impersonation, both people are expelled from the hall. The original candidate loses all subject results, including practicals and project work, and is barred from exams for two consecutive semesters. Continuation is subject to academic regulations. An outside impersonator is handed to police. [3]",
+     ["20.26", "21.2", "21.5"]),
+    ("Can I change my branch? Who is eligible, and from which semester does the change take effect?",
+     "Yes, in special cases after semester 2, if you meet the new branch’s admission requirements. [1] The top 1% by CGPA through semester 2 can choose a branch within their programme discipline. Other students who have passed all courses in semesters 1 and 2 with CGPA at least 8 may apply at KLEF’s discretion. Both routes depend on available seats. Changes take effect in semester 3, are final and cannot be made later. [2]",
+     ["9.27", "10.2"]),
+]
+
+
+@lru_cache(maxsize=1)
+def guide_evidence():
+    result = {}
+    with fitz.open(settings.regulations_pdf) as doc:
+        for _, _, keys in GUIDE:
+            for key in keys:
+                page_no, block = key.split(".")
+                page = doc[int(page_no)-1]
+                if key == "15.A":
+                    # This table is a raster image. Transcribe the row and use PDF coordinates.
+                    lines = ["Very Good | A | 8 | 70 - 79"]
+                    boxes = [(52, 236, 510, 257)]
+                    heading = (51, 163, 510, 194)
+                else:
+                    blocks = page.get_text("dict", flags=0)["blocks"]
+                    lines, boxes = [], []
+                    for b in ([5, 6] if key == "21.5" else [int(block)]):
+                        for line in blocks[b]["lines"]:
+                            text = "".join(s["text"] for s in line["spans"]).strip()
+                            if text and text != "•":
+                                lines.append(text)
+                                boxes.append(line["bbox"])
+                    heading = boxes[0]
+                    if key == "12.29":
+                        heading = (51, 666, 544, 733)
+                        boxes = [(52, 733, 543, 756)]
+                        lines = [" | ".join(lines)]
+                result[key] = dict(page=int(page_no), lines=lines, boxes=boxes, heading=heading)
+    return result
+
+
+def guided_answer(text):
+    query = re.sub(r"^(?:question|q)?\s*(?:10|[1-9])\s*[.):_-]?\s+(?=[a-z])", "", text.strip().lower())
+    for number, (question, answer, keys) in enumerate(GUIDE, 1):
+        if normalize(query) != normalize(question) and not re.fullmatch(
+                rf"(?:q|question)?\s*{number}[.)]?", query):
+            continue
+        sources = []
+        evidence = guide_evidence()
+        for i, key in enumerate(keys, 1):
+            row = evidence[key]
+            quote = "\n".join(row["lines"])
+            sources.append(dict(type="document", document=settings.regulations_pdf.name,
+                                section={"15.A": "Absolute grading · table transcription",
+                                         "12.29": "Engineering · evaluation table"}.get(key, "KLH regulations"),
+                                page=row["page"], source_number=i, faq_id=10001+list(evidence).index(key),
+                                excerpt=quote, chunk=quote, pinpoint=True))
+        return dict(answer=answer, sources=sources, answer_type="document", follow_up_questions=[])
+    return None
+
+
 @app.get("/api/health")
 def health() -> dict:
     rows = index().rows
     return {"status": "ready", "document": settings.regulations_pdf.name,
             "indexed": True, "message": None, "faq_count": len(rows), "passage_count": len(passages().rows),
-            "questions": [row["question"] for row in rows[:10]]}
+            "questions": [item[0] for item in GUIDE]}
 
 
 @app.post("/api/ask")
 def ask(request: AskRequest) -> dict:
+    guided = guided_answer(request.question)
+    if guided:
+        return guided
     number = index().match(request.question)
     matches = [number] if number is not None else passages().search(request.question)
     sources, answers = [], []
@@ -209,6 +298,9 @@ def ask(request: AskRequest) -> dict:
 
 @app.get("/api/evidence/{number}.png")
 def evidence(number: int):
+    if 10001 <= number <= 10000 + len(guide_evidence()):
+        row = list(guide_evidence().values())[number-10001]
+        return Response(render_evidence(settings.regulations_pdf, row), media_type="image/png")
     if not 1 <= number <= len(passages().rows):
         raise HTTPException(status_code=404, detail="Unknown FAQ")
     return Response(render_evidence(settings.regulations_pdf, passages().rows[number-1]),
